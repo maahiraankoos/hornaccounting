@@ -8,7 +8,8 @@ import {
   Wallet, 
   BarChart3, 
   LogOut,
-  DollarSign
+  DollarSign,
+  Settings as SettingsIcon
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -29,6 +30,7 @@ export const Sidebar = () => {
     { to: '/commissions', icon: DollarSign, label: 'Commissions' },
     { to: '/accounting', icon: Wallet, label: 'Accounting' },
     { to: '/reports', icon: BarChart3, label: 'Reports' },
+    { to: '/settings', icon: SettingsIcon, label: 'Settings' },
   ];
 
   const agentLinks = [

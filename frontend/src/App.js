@@ -12,6 +12,8 @@ import { Customers } from './pages/Customers';
 import { Commissions } from './pages/Commissions';
 import { Accounting } from './pages/Accounting';
 import { Reports } from './pages/Reports';
+import { Settings } from './pages/Settings';
+import { Receipt } from './pages/Receipt';
 import './App.css';
 
 function App() {
@@ -82,6 +84,24 @@ function App() {
               element={
                 <PrivateRoute adminOnly>
                   <Reports />
+                </PrivateRoute>
+              }
+            />
+            
+            <Route
+              path="/settings"
+              element={
+                <PrivateRoute adminOnly>
+                  <Settings />
+                </PrivateRoute>
+              }
+            />
+            
+            <Route
+              path="/receipt/:bookingId"
+              element={
+                <PrivateRoute>
+                  <Receipt />
                 </PrivateRoute>
               }
             />

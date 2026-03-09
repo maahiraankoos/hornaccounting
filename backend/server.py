@@ -96,6 +96,7 @@ class Booking(BaseModel):
     end_date: Optional[str] = None
     travelers: int = 1
     total_amount: float
+    paid_amount: float = 0.0
     commission_rate: float = 10.0
     commission_amount: float = 0.0
     status: Literal["pending", "confirmed", "cancelled", "completed"] = "pending"
@@ -111,6 +112,7 @@ class BookingCreate(BaseModel):
     end_date: Optional[str] = None
     travelers: int = 1
     total_amount: float
+    paid_amount: float = 0.0
     commission_rate: float = 10.0
     notes: Optional[str] = None
 
@@ -431,13 +433,22 @@ async def create_booking(booking_data: BookingCreate, current_user: dict = Depen
     
     commission_amount = booking_data.total_amount * (booking_data.commission_rate / 100)
     
+    paid_amount = booking_data.paid_amount
+    if paid_amount >= booking_data.total_amount:
+        payment_status = "paid"
+    elif paid_amount > 0:
+        payment_status = "partial"
+    else:
+        payment_status = "unpaid"
+    
     booking = Booking(
         **booking_data.model_dump(),
         customer_name=customer['name'],
         customer_email=customer['email'],
         agent_id=current_user['user_id'],
         agent_name=agent['name'],
-        commission_amount=commission_amount
+        commission_amount=commission_amount,
+        payment_status=payment_status
     )
     
     doc = booking.model_dump()
@@ -779,6 +790,93 @@ async def get_monthly_report(current_user: dict = Depends(get_current_user)):
     result = [{"month": k, **v} for k, v in sorted(monthly_data.items())]
     
     return result
+
+@api_router.get("/settings")
+async def get_settings(current_user: dict = Depends(get_current_user)):
+    settings = await db.settings.find_one({}, {"_id": 0})
+    if not settings:
+        default_settings = {
+            "company_name": "Horn Travel",
+            "company_address": "",
+            "company_phone": "",
+            "company_email": "info@horntravel.com.au",
+            "company_logo": "",
+            "tax_rate": 0,
+            "currency": "AUD"
+        }
+        await db.settings.insert_one(default_settings)
+        return default_settings
+    return settings
+
+@api_router.put("/settings")
+async def update_settings(settings_data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can update settings")
+    
+    result = await db.settings.update_one({}, {"$set": settings_data}, upsert=True)
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Updated settings", "settings", "company_settings")
+    
+    return {"message": "Settings updated successfully"}
+
+@api_router.get("/bookings/{booking_id}/receipt")
+async def get_booking_receipt(booking_id: str, current_user: dict = Depends(get_current_user)):
+    booking = await db.bookings.find_one({"booking_id": booking_id}, {"_id": 0})
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    
+    if isinstance(booking.get('created_at'), str):
+        booking['created_at'] = datetime.fromisoformat(booking['created_at'])
+    
+    customer = await db.customers.find_one({"customer_id": booking['customer_id']}, {"_id": 0})
+    settings = await db.settings.find_one({}, {"_id": 0})
+    
+    if not settings:
+        settings = {
+            "company_name": "Horn Travel",
+            "company_address": "",
+            "company_phone": "",
+            "company_email": "info@horntravel.com.au",
+            "company_logo": ""
+        }
+    
+    receipt_data = {
+        "booking": booking,
+        "customer": customer,
+        "settings": settings,
+        "receipt_number": f"REC-{booking_id[:8].upper()}",
+        "generated_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    return receipt_data
+
+@api_router.put("/bookings/{booking_id}/payment")
+async def update_booking_payment(booking_id: str, payment_data: dict, current_user: dict = Depends(get_current_user)):
+    paid_amount = float(payment_data.get('paid_amount', 0))
+    
+    booking = await db.bookings.find_one({"booking_id": booking_id}, {"_id": 0})
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    
+    total_amount = booking['total_amount']
+    
+    if paid_amount >= total_amount:
+        payment_status = "paid"
+    elif paid_amount > 0:
+        payment_status = "partial"
+    else:
+        payment_status = "unpaid"
+    
+    result = await db.bookings.update_one(
+        {"booking_id": booking_id},
+        {"$set": {"paid_amount": paid_amount, "payment_status": payment_status}}
+    )
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), f"Updated payment for booking", "booking", booking_id, f"Paid: ${paid_amount}")
+    
+    return {"message": "Payment updated successfully", "payment_status": payment_status}
 
 app.include_router(api_router)
 

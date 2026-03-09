@@ -2,25 +2,30 @@ import React, { useState, useEffect } from 'react';
 import { Layout } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import axios from '../lib/axios';
-import { Plus, Search, Plane, Hotel, FileText, Briefcase, Edit2, Trash2 } from 'lucide-react';
+import { Plus, Search, Plane, Hotel, FileText, Briefcase, Edit2, Trash2, Receipt, DollarSign } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { toast } from 'sonner';
+import { useNavigate } from 'react-router-dom';
 
 export const Bookings = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [bookings, setBookings] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [filteredBookings, setFilteredBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [editingBooking, setEditingBooking] = useState(null);
+  const [paymentBooking, setPaymentBooking] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState('all');
+  const [paymentAmount, setPaymentAmount] = useState('');
   const [formData, setFormData] = useState({
     customer_id: '',
     booking_type: 'flight',
@@ -29,6 +34,7 @@ export const Bookings = () => {
     end_date: '',
     travelers: 1,
     total_amount: '',
+    paid_amount: '',
     commission_rate: '10',
     notes: ''
   });
@@ -78,6 +84,7 @@ export const Bookings = () => {
       await axios.post('/bookings', {
         ...formData,
         total_amount: parseFloat(formData.total_amount),
+        paid_amount: parseFloat(formData.paid_amount) || 0,
         commission_rate: parseFloat(formData.commission_rate),
         travelers: parseInt(formData.travelers)
       });
@@ -156,6 +163,33 @@ export const Bookings = () => {
     } catch (error) {
       toast.error('Failed to update booking status');
     }
+  };
+
+  const handlePaymentUpdate = async (e) => {
+    e.preventDefault();
+    
+    try {
+      await axios.put(`/bookings/${paymentBooking.booking_id}/payment`, {
+        paid_amount: parseFloat(paymentAmount)
+      });
+      toast.success('Payment updated successfully');
+      setShowPaymentModal(false);
+      setPaymentBooking(null);
+      setPaymentAmount('');
+      fetchData();
+    } catch (error) {
+      toast.error('Failed to update payment');
+    }
+  };
+
+  const handlePrintReceipt = (bookingId) => {
+    navigate(`/receipt/${bookingId}`);
+  };
+
+  const openPaymentModal = (booking) => {
+    setPaymentBooking(booking);
+    setPaymentAmount(booking.paid_amount.toString());
+    setShowPaymentModal(true);
   };
 
   const getBookingTypeIcon = (type) => {
@@ -239,10 +273,9 @@ export const Bookings = () => {
                   <th>Type</th>
                   <th>Destination</th>
                   <th>Date</th>
-                  <th>Travelers</th>
                   <th>Amount</th>
+                  <th>Payment</th>
                   <th>Status</th>
-                  <th>Agent</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -260,8 +293,21 @@ export const Bookings = () => {
                       </td>
                       <td>{booking.destination}</td>
                       <td>{new Date(booking.start_date).toLocaleDateString()}</td>
-                      <td>{booking.travelers}</td>
                       <td className="font-semibold text-[#00A99D]">${booking.total_amount.toLocaleString()}</td>
+                      <td>
+                        <div className="space-y-1">
+                          <span className={`status-badge ${
+                            booking.payment_status === 'paid' ? 'bg-green-50 text-green-700 border-green-200' :
+                            booking.payment_status === 'partial' ? 'bg-orange-50 text-orange-700 border-orange-200' :
+                            'bg-red-50 text-red-700 border-red-200'
+                          } border px-3 py-1 rounded-full text-xs font-medium capitalize`}>
+                            {booking.payment_status}
+                          </span>
+                          <div className="text-xs text-slate-600">
+                            ${(booking.paid_amount || 0).toFixed(2)} / ${booking.total_amount.toFixed(2)}
+                          </div>
+                        </div>
+                      </td>
                       <td>
                         <Select 
                           value={booking.status} 
@@ -283,9 +329,24 @@ export const Bookings = () => {
                           </SelectContent>
                         </Select>
                       </td>
-                      <td>{booking.agent_name}</td>
                       <td>
                         <div className="flex gap-2">
+                          <button
+                            onClick={() => handlePrintReceipt(booking.booking_id)}
+                            data-testid={`receipt-booking-${booking.booking_id}`}
+                            className="p-2 text-purple-600 hover:bg-purple-50 rounded"
+                            title="Print receipt"
+                          >
+                            <Receipt className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => openPaymentModal(booking)}
+                            data-testid={`payment-booking-${booking.booking_id}`}
+                            className="p-2 text-green-600 hover:bg-green-50 rounded"
+                            title="Update payment"
+                          >
+                            <DollarSign className="w-4 h-4" />
+                          </button>
                           <button
                             onClick={() => handleEditBooking(booking)}
                             data-testid={`edit-booking-${booking.booking_id}`}
@@ -415,8 +476,22 @@ export const Bookings = () => {
                   />
                 </div>
                 <div>
-                  <Label>Commission Rate (%) *</Label>
+                  <Label>Paid Amount ($)</Label>
                   <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={formData.paid_amount}
+                    onChange={(e) => setFormData({...formData, paid_amount: e.target.value})}
+                    data-testid="paid-amount-input"
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <Label>Commission Rate (%) *</Label>
+                <Input
                     type="number"
                     step="0.1"
                     min="0"
@@ -427,7 +502,6 @@ export const Bookings = () => {
                     required
                   />
                 </div>
-              </div>
 
               <div>
                 <Label>Notes</Label>
@@ -537,6 +611,58 @@ export const Bookings = () => {
                 </Button>
               </div>
             </form>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={showPaymentModal} onOpenChange={setShowPaymentModal}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Update Payment</DialogTitle>
+            </DialogHeader>
+            {paymentBooking && (
+              <form onSubmit={handlePaymentUpdate} className="space-y-4">
+                <div className="p-4 bg-slate-50 rounded-lg space-y-2">
+                  <p className="text-sm"><span className="font-semibold">Booking:</span> {paymentBooking.booking_id.slice(0, 8)}</p>
+                  <p className="text-sm"><span className="font-semibold">Customer:</span> {paymentBooking.customer_name}</p>
+                  <p className="text-sm"><span className="font-semibold">Total Amount:</span> ${paymentBooking.total_amount.toFixed(2)}</p>
+                  <p className="text-sm"><span className="font-semibold">Current Payment Status:</span> 
+                    <span className={`ml-2 px-2 py-1 rounded text-xs ${
+                      paymentBooking.payment_status === 'paid' ? 'bg-green-100 text-green-800' :
+                      paymentBooking.payment_status === 'partial' ? 'bg-orange-100 text-orange-800' :
+                      'bg-red-100 text-red-800'
+                    }`}>
+                      {paymentBooking.payment_status}
+                    </span>
+                  </p>
+                </div>
+
+                <div>
+                  <Label>Amount Paid ($) *</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max={paymentBooking.total_amount}
+                    value={paymentAmount}
+                    onChange={(e) => setPaymentAmount(e.target.value)}
+                    data-testid="payment-amount-input"
+                    required
+                  />
+                  <p className="text-xs text-slate-500 mt-1">
+                    Balance: ${(paymentBooking.total_amount - parseFloat(paymentAmount || 0)).toFixed(2)}
+                  </p>
+                </div>
+
+                <div className="flex gap-3 justify-end">
+                  <Button type="button" variant="outline" onClick={() => setShowPaymentModal(false)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" className="bg-green-600 hover:bg-green-700 text-white">
+                    Update Payment
+                  </Button>
+                </div>
+              </form>
+            )}
           </DialogContent>
         </Dialog>
       </div>
