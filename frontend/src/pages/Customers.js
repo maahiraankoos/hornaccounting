@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Layout } from '../components/Layout';
 import axios from '../lib/axios';
-import { Plus, Search, Mail, Phone, MapPin, FileText } from 'lucide-react';
+import { Plus, Search, Mail, Phone, Edit2, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -13,6 +13,8 @@ export const Customers = () => {
   const [filteredCustomers, setFilteredCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [formData, setFormData] = useState({
     name: '',
@@ -76,6 +78,47 @@ export const Customers = () => {
     }
   };
 
+  const handleEditCustomer = (customer) => {
+    setEditingCustomer(customer);
+    setFormData({
+      name: customer.name,
+      email: customer.email,
+      phone: customer.phone,
+      address: customer.address || '',
+      passport_number: customer.passport_number || '',
+      date_of_birth: customer.date_of_birth || '',
+      nationality: customer.nationality || '',
+      notes: customer.notes || ''
+    });
+    setShowEditModal(true);
+  };
+
+  const handleUpdateCustomer = async (e) => {
+    e.preventDefault();
+    
+    try {
+      await axios.put(`/customers/${editingCustomer.customer_id}`, formData);
+      toast.success('Customer updated successfully');
+      setShowEditModal(false);
+      setEditingCustomer(null);
+      fetchCustomers();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to update customer');
+    }
+  };
+
+  const handleDeleteCustomer = async (customerId) => {
+    if (!window.confirm('Are you sure you want to delete this customer?')) return;
+    
+    try {
+      await axios.delete(`/customers/${customerId}`);
+      toast.success('Customer deleted successfully');
+      fetchCustomers();
+    } catch (error) {
+      toast.error('Failed to delete customer');
+    }
+  };
+
   if (loading) {
     return (
       <Layout>
@@ -85,6 +128,110 @@ export const Customers = () => {
       </Layout>
     );
   }
+
+  const CustomerForm = ({ onSubmit, submitText }) => (
+    <form onSubmit={onSubmit} className="space-y-4">
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <Label>Full Name *</Label>
+          <Input
+            value={formData.name}
+            onChange={(e) => setFormData({...formData, name: e.target.value})}
+            data-testid="name-input"
+            required
+          />
+        </div>
+        <div>
+          <Label>Email *</Label>
+          <Input
+            type="email"
+            value={formData.email}
+            onChange={(e) => setFormData({...formData, email: e.target.value})}
+            data-testid="email-input"
+            required
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <Label>Phone *</Label>
+          <Input
+            type="tel"
+            value={formData.phone}
+            onChange={(e) => setFormData({...formData, phone: e.target.value})}
+            data-testid="phone-input"
+            required
+          />
+        </div>
+        <div>
+          <Label>Date of Birth</Label>
+          <Input
+            type="date"
+            value={formData.date_of_birth}
+            onChange={(e) => setFormData({...formData, date_of_birth: e.target.value})}
+            data-testid="dob-input"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <Label>Passport Number</Label>
+          <Input
+            value={formData.passport_number}
+            onChange={(e) => setFormData({...formData, passport_number: e.target.value})}
+            data-testid="passport-input"
+          />
+        </div>
+        <div>
+          <Label>Nationality</Label>
+          <Input
+            value={formData.nationality}
+            onChange={(e) => setFormData({...formData, nationality: e.target.value})}
+            data-testid="nationality-input"
+          />
+        </div>
+      </div>
+
+      <div>
+        <Label>Address</Label>
+        <Input
+          value={formData.address}
+          onChange={(e) => setFormData({...formData, address: e.target.value})}
+          data-testid="address-input"
+        />
+      </div>
+
+      <div>
+        <Label>Notes</Label>
+        <textarea
+          value={formData.notes}
+          onChange={(e) => setFormData({...formData, notes: e.target.value})}
+          data-testid="notes-input"
+          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0077C0]"
+          rows="3"
+          placeholder="Additional customer notes..."
+        />
+      </div>
+
+      <div className="flex gap-3 justify-end">
+        <Button 
+          type="button" 
+          variant="outline" 
+          onClick={() => {
+            setShowCreateModal(false);
+            setShowEditModal(false);
+          }}
+        >
+          Cancel
+        </Button>
+        <Button type="submit" className="bg-[#0077C0] hover:bg-[#00609C] text-white">
+          {submitText}
+        </Button>
+      </div>
+    </form>
+  );
 
   return (
     <Layout>
@@ -131,6 +278,7 @@ export const Customers = () => {
                   <th>Date of Birth</th>
                   <th>Address</th>
                   <th>Joined</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -155,11 +303,31 @@ export const Customers = () => {
                       <td>{customer.date_of_birth ? new Date(customer.date_of_birth).toLocaleDateString() : '-'}</td>
                       <td className="max-w-xs truncate">{customer.address || '-'}</td>
                       <td>{new Date(customer.created_at).toLocaleDateString()}</td>
+                      <td>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => handleEditCustomer(customer)}
+                            data-testid={`edit-customer-${customer.customer_id}`}
+                            className="p-2 text-[#0077C0] hover:bg-blue-50 rounded"
+                            title="Edit customer"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteCustomer(customer.customer_id)}
+                            data-testid={`delete-customer-${customer.customer_id}`}
+                            className="p-2 text-red-600 hover:bg-red-50 rounded"
+                            title="Delete customer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="7" className="text-center py-8 text-slate-500">
+                    <td colSpan="8" className="text-center py-8 text-slate-500">
                       No customers found
                     </td>
                   </tr>
@@ -174,100 +342,16 @@ export const Customers = () => {
             <DialogHeader>
               <DialogTitle>Add New Customer</DialogTitle>
             </DialogHeader>
-            <form onSubmit={handleCreateCustomer} data-testid="create-customer-form" className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>Full Name *</Label>
-                  <Input
-                    value={formData.name}
-                    onChange={(e) => setFormData({...formData, name: e.target.value})}
-                    data-testid="name-input"
-                    required
-                  />
-                </div>
-                <div>
-                  <Label>Email *</Label>
-                  <Input
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData({...formData, email: e.target.value})}
-                    data-testid="email-input"
-                    required
-                  />
-                </div>
-              </div>
+            <CustomerForm onSubmit={handleCreateCustomer} submitText="Add Customer" />
+          </DialogContent>
+        </Dialog>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>Phone *</Label>
-                  <Input
-                    type="tel"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({...formData, phone: e.target.value})}
-                    data-testid="phone-input"
-                    required
-                  />
-                </div>
-                <div>
-                  <Label>Date of Birth</Label>
-                  <Input
-                    type="date"
-                    value={formData.date_of_birth}
-                    onChange={(e) => setFormData({...formData, date_of_birth: e.target.value})}
-                    data-testid="dob-input"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>Passport Number</Label>
-                  <Input
-                    value={formData.passport_number}
-                    onChange={(e) => setFormData({...formData, passport_number: e.target.value})}
-                    data-testid="passport-input"
-                  />
-                </div>
-                <div>
-                  <Label>Nationality</Label>
-                  <Input
-                    value={formData.nationality}
-                    onChange={(e) => setFormData({...formData, nationality: e.target.value})}
-                    data-testid="nationality-input"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <Label>Address</Label>
-                <Input
-                  value={formData.address}
-                  onChange={(e) => setFormData({...formData, address: e.target.value})}
-                  data-testid="address-input"
-                />
-              </div>
-
-              <div>
-                <Label>Notes</Label>
-                <textarea
-                  value={formData.notes}
-                  onChange={(e) => setFormData({...formData, notes: e.target.value})}
-                  data-testid="notes-input"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0077C0]"
-                  rows="3"
-                  placeholder="Additional customer notes..."
-                />
-              </div>
-
-              <div className="flex gap-3 justify-end">
-                <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" data-testid="submit-customer-button" className="bg-[#0077C0] hover:bg-[#00609C] text-white">
-                  Add Customer
-                </Button>
-              </div>
-            </form>
+        <Dialog open={showEditModal} onOpenChange={setShowEditModal}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Edit Customer</DialogTitle>
+            </DialogHeader>
+            <CustomerForm onSubmit={handleUpdateCustomer} submitText="Update Customer" />
           </DialogContent>
         </Dialog>
       </div>

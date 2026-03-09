@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Layout } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import axios from '../lib/axios';
-import { Plus, Search, Filter, Plane, Hotel, FileText, Briefcase } from 'lucide-react';
+import { Plus, Search, Plane, Hotel, FileText, Briefcase, Edit2, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -17,6 +17,8 @@ export const Bookings = () => {
   const [filteredBookings, setFilteredBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editingBooking, setEditingBooking] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState('all');
   const [formData, setFormData] = useState({
@@ -96,6 +98,63 @@ export const Bookings = () => {
       fetchData();
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Failed to create booking');
+    }
+  };
+
+  const handleEditBooking = (booking) => {
+    setEditingBooking(booking);
+    setFormData({
+      destination: booking.destination,
+      start_date: booking.start_date,
+      end_date: booking.end_date || '',
+      travelers: booking.travelers,
+      total_amount: booking.total_amount.toString(),
+      notes: booking.notes || ''
+    });
+    setShowEditModal(true);
+  };
+
+  const handleUpdateBooking = async (e) => {
+    e.preventDefault();
+    
+    try {
+      await axios.put(`/bookings/${editingBooking.booking_id}`, {
+        destination: formData.destination,
+        start_date: formData.start_date,
+        end_date: formData.end_date,
+        travelers: parseInt(formData.travelers),
+        total_amount: parseFloat(formData.total_amount),
+        notes: formData.notes
+      });
+      
+      toast.success('Booking updated successfully');
+      setShowEditModal(false);
+      setEditingBooking(null);
+      fetchData();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to update booking');
+    }
+  };
+
+  const handleDeleteBooking = async (bookingId) => {
+    if (!window.confirm('Are you sure you want to delete this booking?')) return;
+    
+    try {
+      await axios.delete(`/bookings/${bookingId}`);
+      toast.success('Booking deleted successfully');
+      fetchData();
+    } catch (error) {
+      toast.error('Failed to delete booking');
+    }
+  };
+
+  const handleStatusChange = async (bookingId, newStatus) => {
+    try {
+      await axios.put(`/bookings/${bookingId}/status`, { status: newStatus });
+      toast.success(`Booking status updated to ${newStatus}`);
+      fetchData();
+    } catch (error) {
+      toast.error('Failed to update booking status');
     }
   };
 
@@ -182,9 +241,9 @@ export const Bookings = () => {
                   <th>Date</th>
                   <th>Travelers</th>
                   <th>Amount</th>
-                  <th>Commission</th>
                   <th>Status</th>
                   <th>Agent</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -203,18 +262,48 @@ export const Bookings = () => {
                       <td>{new Date(booking.start_date).toLocaleDateString()}</td>
                       <td>{booking.travelers}</td>
                       <td className="font-semibold text-[#00A99D]">${booking.total_amount.toLocaleString()}</td>
-                      <td className="font-semibold text-[#009C5E]">${booking.commission_amount.toFixed(2)}</td>
                       <td>
-                        <span className={`status-badge ${
-                          booking.status === 'confirmed' ? 'bg-green-50 text-green-700 border-green-200' :
-                          booking.status === 'pending' ? 'bg-yellow-50 text-yellow-700 border-yellow-200' :
-                          booking.status === 'cancelled' ? 'bg-red-50 text-red-700 border-red-200' :
-                          'bg-blue-50 text-blue-700 border-blue-200'
-                        } border px-3 py-1 rounded-full text-xs font-medium capitalize`}>
-                          {booking.status}
-                        </span>
+                        <Select 
+                          value={booking.status} 
+                          onValueChange={(value) => handleStatusChange(booking.booking_id, value)}
+                        >
+                          <SelectTrigger className={`w-32 border-0 font-medium text-xs ${
+                            booking.status === 'confirmed' ? 'bg-green-50 text-green-700' :
+                            booking.status === 'pending' ? 'bg-yellow-50 text-yellow-700' :
+                            booking.status === 'cancelled' ? 'bg-red-50 text-red-700' :
+                            'bg-blue-50 text-blue-700'
+                          }`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="pending">Pending</SelectItem>
+                            <SelectItem value="confirmed">Confirmed</SelectItem>
+                            <SelectItem value="completed">Completed</SelectItem>
+                            <SelectItem value="cancelled">Cancelled</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </td>
                       <td>{booking.agent_name}</td>
+                      <td>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => handleEditBooking(booking)}
+                            data-testid={`edit-booking-${booking.booking_id}`}
+                            className="p-2 text-[#0077C0] hover:bg-blue-50 rounded"
+                            title="Edit booking"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteBooking(booking.booking_id)}
+                            data-testid={`delete-booking-${booking.booking_id}`}
+                            className="p-2 text-red-600 hover:bg-red-50 rounded"
+                            title="Delete booking"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))
                 ) : (
@@ -358,6 +447,93 @@ export const Bookings = () => {
                 </Button>
                 <Button type="submit" data-testid="submit-booking-button" className="bg-[#0077C0] hover:bg-[#00609C] text-white">
                   Create Booking
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={showEditModal} onOpenChange={setShowEditModal}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Edit Booking</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleUpdateBooking} data-testid="edit-booking-form" className="space-y-4">
+              <div>
+                <Label>Destination *</Label>
+                <Input
+                  value={formData.destination}
+                  onChange={(e) => setFormData({...formData, destination: e.target.value})}
+                  data-testid="edit-destination-input"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Start Date *</Label>
+                  <Input
+                    type="date"
+                    value={formData.start_date}
+                    onChange={(e) => setFormData({...formData, start_date: e.target.value})}
+                    data-testid="edit-start-date-input"
+                    required
+                  />
+                </div>
+                <div>
+                  <Label>End Date</Label>
+                  <Input
+                    type="date"
+                    value={formData.end_date}
+                    onChange={(e) => setFormData({...formData, end_date: e.target.value})}
+                    data-testid="edit-end-date-input"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Travelers *</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    value={formData.travelers}
+                    onChange={(e) => setFormData({...formData, travelers: e.target.value})}
+                    data-testid="edit-travelers-input"
+                    required
+                  />
+                </div>
+                <div>
+                  <Label>Total Amount ($) *</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={formData.total_amount}
+                    onChange={(e) => setFormData({...formData, total_amount: e.target.value})}
+                    data-testid="edit-amount-input"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <Label>Notes</Label>
+                <textarea
+                  value={formData.notes}
+                  onChange={(e) => setFormData({...formData, notes: e.target.value})}
+                  data-testid="edit-notes-input"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0077C0]"
+                  rows="3"
+                />
+              </div>
+
+              <div className="flex gap-3 justify-end">
+                <Button type="button" variant="outline" onClick={() => setShowEditModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" data-testid="update-booking-button" className="bg-[#0077C0] hover:bg-[#00609C] text-white">
+                  Update Booking
                 </Button>
               </div>
             </form>

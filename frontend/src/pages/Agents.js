@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { toast } from 'sonner';
 
 export const Agents = () => {
@@ -13,13 +14,16 @@ export const Agents = () => {
   const [filteredAgents, setFilteredAgents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editingAgent, setEditingAgent] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     password: '',
     phone: '',
-    role: 'agent'
+    role: 'agent',
+    status: 'active'
   });
 
   useEffect(() => {
@@ -56,10 +60,43 @@ export const Agents = () => {
       await axios.post('/agents', formData);
       toast.success('Agent created successfully');
       setShowCreateModal(false);
-      setFormData({ name: '', email: '', password: '', phone: '', role: 'agent' });
+      setFormData({ name: '', email: '', password: '', phone: '', role: 'agent', status: 'active' });
       fetchAgents();
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Failed to create agent');
+    }
+  };
+
+  const handleEditAgent = (agent) => {
+    setEditingAgent(agent);
+    setFormData({
+      name: agent.name,
+      email: agent.email,
+      password: '',
+      phone: agent.phone || '',
+      role: agent.role,
+      status: agent.status
+    });
+    setShowEditModal(true);
+  };
+
+  const handleUpdateAgent = async (e) => {
+    e.preventDefault();
+    
+    try {
+      const updateData = {
+        name: formData.name,
+        phone: formData.phone,
+        status: formData.status
+      };
+      
+      await axios.put(`/agents/${editingAgent.user_id}`, updateData);
+      toast.success('Agent updated successfully');
+      setShowEditModal(false);
+      setEditingAgent(null);
+      fetchAgents();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to update agent');
     }
   };
 
@@ -141,13 +178,24 @@ export const Agents = () => {
                     </span>
                   </div>
                 </div>
-                <button
-                  onClick={() => handleDeleteAgent(agent.user_id)}
-                  data-testid={`delete-agent-${agent.user_id}`}
-                  className="text-red-500 hover:text-red-700 p-2"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex gap-1">
+                  <button
+                    onClick={() => handleEditAgent(agent)}
+                    data-testid={`edit-agent-${agent.user_id}`}
+                    className="text-[#0077C0] hover:bg-blue-50 p-2 rounded"
+                    title="Edit agent"
+                  >
+                    <Edit2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => handleDeleteAgent(agent.user_id)}
+                    data-testid={`delete-agent-${agent.user_id}`}
+                    className="text-red-500 hover:bg-red-50 p-2 rounded"
+                    title="Delete agent"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
               
               <div className="space-y-2">
@@ -228,6 +276,63 @@ export const Agents = () => {
                 </Button>
                 <Button type="submit" data-testid="submit-agent-button" className="bg-[#0077C0] hover:bg-[#00609C] text-white">
                   Add Agent
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={showEditModal} onOpenChange={setShowEditModal}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Edit Agent</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleUpdateAgent} data-testid="edit-agent-form" className="space-y-4">
+              <div>
+                <Label>Full Name *</Label>
+                <Input
+                  value={formData.name}
+                  onChange={(e) => setFormData({...formData, name: e.target.value})}
+                  data-testid="edit-name-input"
+                  required
+                />
+              </div>
+              <div>
+                <Label>Email (read-only)</Label>
+                <Input
+                  type="email"
+                  value={formData.email}
+                  disabled
+                  className="bg-slate-100"
+                />
+              </div>
+              <div>
+                <Label>Phone</Label>
+                <Input
+                  type="tel"
+                  value={formData.phone}
+                  onChange={(e) => setFormData({...formData, phone: e.target.value})}
+                  data-testid="edit-phone-input"
+                />
+              </div>
+              <div>
+                <Label>Status</Label>
+                <Select value={formData.status} onValueChange={(value) => setFormData({...formData, status: value})}>
+                  <SelectTrigger data-testid="edit-status-select">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex gap-3 justify-end">
+                <Button type="button" variant="outline" onClick={() => setShowEditModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" data-testid="update-agent-button" className="bg-[#0077C0] hover:bg-[#00609C] text-white">
+                  Update Agent
                 </Button>
               </div>
             </form>

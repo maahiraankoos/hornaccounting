@@ -361,6 +361,17 @@ async def get_customers(current_user: dict = Depends(get_current_user)):
             customer['created_at'] = datetime.fromisoformat(customer['created_at'])
     return customers
 
+@api_router.get("/customers/{customer_id}")
+async def get_customer(customer_id: str, current_user: dict = Depends(get_current_user)):
+    customer = await db.customers.find_one({"customer_id": customer_id}, {"_id": 0})
+    if not customer:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    
+    if isinstance(customer.get('created_at'), str):
+        customer['created_at'] = datetime.fromisoformat(customer['created_at'])
+    
+    return customer
+
 @api_router.post("/customers", response_model=Customer)
 async def create_customer(customer_data: CustomerCreate, current_user: dict = Depends(get_current_user)):
     customer = Customer(**customer_data.model_dump(), created_by=current_user['user_id'])
@@ -462,10 +473,25 @@ async def create_booking(booking_data: BookingCreate, current_user: dict = Depen
     
     return booking
 
+@api_router.get("/bookings/{booking_id}")
+async def get_booking(booking_id: str, current_user: dict = Depends(get_current_user)):
+    booking = await db.bookings.find_one({"booking_id": booking_id}, {"_id": 0})
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    
+    if isinstance(booking.get('created_at'), str):
+        booking['created_at'] = datetime.fromisoformat(booking['created_at'])
+    
+    return booking
+
 @api_router.put("/bookings/{booking_id}")
 async def update_booking(booking_id: str, update_data: dict, current_user: dict = Depends(get_current_user)):
     update_data.pop('booking_id', None)
     update_data.pop('created_at', None)
+    update_data.pop('customer_name', None)
+    update_data.pop('customer_email', None)
+    update_data.pop('agent_id', None)
+    update_data.pop('agent_name', None)
     
     result = await db.bookings.update_one({"booking_id": booking_id}, {"$set": update_data})
     if result.matched_count == 0:
@@ -473,6 +499,28 @@ async def update_booking(booking_id: str, update_data: dict, current_user: dict 
     
     await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Updated booking", "booking", booking_id)
     return {"message": "Booking updated successfully"}
+
+@api_router.delete("/bookings/{booking_id}")
+async def delete_booking(booking_id: str, current_user: dict = Depends(get_current_user)):
+    result = await db.bookings.delete_one({"booking_id": booking_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Deleted booking", "booking", booking_id)
+    return {"message": "Booking deleted successfully"}
+
+@api_router.put("/bookings/{booking_id}/status")
+async def update_booking_status(booking_id: str, status_data: dict, current_user: dict = Depends(get_current_user)):
+    new_status = status_data.get('status')
+    if new_status not in ['pending', 'confirmed', 'cancelled', 'completed']:
+        raise HTTPException(status_code=400, detail="Invalid status")
+    
+    result = await db.bookings.update_one({"booking_id": booking_id}, {"$set": {"status": new_status}})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), f"Updated booking status to {new_status}", "booking", booking_id)
+    return {"message": "Booking status updated successfully"}
 
 @api_router.get("/commissions", response_model=List[Commission])
 async def get_commissions(current_user: dict = Depends(get_current_user)):
