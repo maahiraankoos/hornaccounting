@@ -1,0 +1,172 @@
+{
+  "design_system": {
+    "name": "Horizon Travel OS",
+    "theme": "light",
+    "tone": "Professional, Efficient, Global, Trustworthy",
+    "typography": {
+      "font_family": {
+        "heading": "Manrope, sans-serif",
+        "body": "Inter, sans-serif",
+        "mono": "JetBrains Mono, monospace"
+      },
+      "scale": {
+        "h1": "text-4xl font-bold tracking-tight",
+        "h2": "text-3xl font-bold tracking-tight",
+        "h3": "text-2xl font-semibold tracking-tight",
+        "body": "text-base font-normal leading-relaxed",
+        "small": "text-sm font-medium text-muted-foreground",
+        "tiny": "text-xs font-semibold uppercase tracking-wider"
+      }
+    },
+    "colors": {
+      "palette": {
+        "primary": {
+          "DEFAULT": "#0077C0",
+          "foreground": "#FFFFFF",
+          "hover": "#005FA0"
+        },
+        "secondary": {
+          "DEFAULT": "#00A99D",
+          "foreground": "#FFFFFF",
+          "hover": "#008B80"
+        },
+        "accent": {
+          "DEFAULT": "#009C5E",
+          "foreground": "#FFFFFF",
+          "light": "#E6F6F0"
+        },
+        "neutral": {
+          "background": "#F8FAFC",
+          "surface": "#FFFFFF",
+          "border": "#E2E8F0",
+          "text_primary": "#0F172A",
+          "text_secondary": "#64748B"
+        },
+        "sidebar": {
+            "background": "#0F172A",
+            "foreground": "#F8FAFC",
+            "active": "#1E293B"
+        }
+      },
+      "usage": {
+        "primary": "Main buttons, links, active navigation items",
+        "secondary": "Charts, progress bars, highlights",
+        "accent": "Success states, financial growth metrics, call-to-action gradients"
+      }
+    },
+    "layout": {
+      "grid_system": {
+        "dashboard": "grid grid-cols-1 md:grid-cols-12 gap-6",
+        "card_grid": "grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6"
+      },
+      "spacing": {
+        "section": "p-8",
+        "card": "p-6",
+        "element": "gap-4"
+      },
+      "containers": {
+        "main_wrapper": "min-h-screen bg-slate-50 flex",
+        "sidebar": "w-64 hidden md:flex flex-col fixed inset-y-0 z-50 bg-slate-900 text-white",
+        "content_area": "flex-1 md:pl-64 flex flex-col"
+      }
+    },
+    "visual_enhancers": {
+      "shadows": {
+        "card": "shadow-sm hover:shadow-md transition-shadow duration-200",
+        "dropdown": "shadow-lg border border-slate-100",
+        "modal": "shadow-2xl"
+      },
+      "borders": {
+        "default": "border border-slate-200",
+        "radius": "rounded-lg"
+      },
+      "textures": {
+        "subtle_map": "bg-[url('https://www.transparenttextures.com/patterns/shattered-island.png')] opacity-[0.03]"
+      }
+    },
+    "animation": {
+      "transition": "transition-all duration-200 ease-in-out",
+      "hover_lift": "hover:-translate-y-1 hover:shadow-lg",
+      "micro_interaction": "active:scale-95"
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-[#0077C0] hover:bg-[#00609C] text-white shadow-sm font-medium px-4 py-2 rounded-md",
+      "secondary": "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium px-4 py-2 rounded-md",
+      "ghost": "hover:bg-slate-100 text-slate-600 hover:text-slate-900 px-4 py-2 rounded-md",
+      "destructive": "bg-red-50 text-red-600 hover:bg-red-100 border border-red-200"
+    },
+    "cards": {
+      "metric": "bg-white p-6 rounded-xl border border-slate-100 shadow-sm flex flex-col gap-2 relative overflow-hidden group",
+      "booking_ticket": "bg-white p-0 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row overflow-hidden relative dashed-border-left",
+      "standard": "bg-white rounded-xl border border-slate-200 shadow-sm"
+    },
+    "inputs": {
+      "default": "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0077C0] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+    },
+    "status_badges": {
+      "success": "bg-green-50 text-green-700 border border-green-200 px-2.5 py-0.5 rounded-full text-xs font-medium",
+      "warning": "bg-yellow-50 text-yellow-700 border border-yellow-200 px-2.5 py-0.5 rounded-full text-xs font-medium",
+      "error": "bg-red-50 text-red-700 border border-red-200 px-2.5 py-0.5 rounded-full text-xs font-medium",
+      "info": "bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded-full text-xs font-medium"
+    }
+  },
+  "assets": {
+    "images": {
+      "login_hero": {
+        "url": "https://images.unsplash.com/photo-1760445073832-0ef10c094a14?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzB8MHwxfHNlYXJjaHwxfHxtb2Rlcm4lMjBhaXJwbGFuZSUyMHdpbmclMjB3aW5kb3clMjB2aWV3fGVufDB8fHx8MTc3MzAxODYxN3ww&ixlib=rb-4.1.0&q=85",
+        "alt": "Airplane wing view from window",
+        "usage": "Login page split layout image"
+      },
+      "dashboard_banner": {
+        "url": "https://images.unsplash.com/photo-1753297576086-1d1e71f47ea4?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHw0fHxtb2Rlcm4lMjBjaXR5JTIwc2t5bGluZSUyMHN1bnNldHxlbnwwfHx8fDE3NzMwMTg2MjZ8MA&ixlib=rb-4.1.0&q=85",
+        "alt": "City skyline at sunset",
+        "usage": "Dashboard welcome banner background (with overlay)"
+      },
+      "luxury_resort": {
+        "url": "https://images.unsplash.com/photo-1752563029948-de870b0add3b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTN8MHwxfHNlYXJjaHw0fHxsdXh1cnklMjBob3RlbCUyMHJlc29ydCUyMGludGVyaW9yfGVufDB8fHx8MTc3MzAxODYxN3ww&ixlib=rb-4.1.0&q=85",
+        "alt": "Luxury hotel interior",
+        "usage": "Bookings module hero or placeholder"
+      },
+      "travel_docs": {
+        "url": "https://images.unsplash.com/photo-1758928807847-ed94f9ed3cad?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTN8MHwxfHNlYXJjaHwxfHxwYXNzcG9ydCUyMHZpc2ElMjB0cmF2ZWwlMjBkb2N1bWVudHN8ZW58MHx8fHwxNzczMDE4NjI3fDA&ixlib=rb-4.1.0&q=85",
+        "alt": "Passport and travel documents",
+        "usage": "Visa/Document management section"
+      },
+      "team_meeting": {
+        "url": "https://images.unsplash.com/photo-1758873269317-51888e824b28?crop=entropy&cs=srgb\u0026fm=jpg\u0026ixid=M3w3NTY2Nzd8MHwxfHNlYXJjaHw0fHxkaXZlcnNlJTIwYnVzaW5lc3MlMjB0ZWFtJTIwbWVldGluZ3xlbnwwfHx8fDE3NzMwMTg2Mjd8MA\u0026ixlib=rb-4.1.0\u0026q=85",
+        "alt": "Business team meeting",
+        "usage": "Agent management section"
+      }
+    },
+    "icons": {
+      "library": "lucide-react",
+      "mappings": {
+        "dashboard": "LayoutDashboard",
+        "bookings": "PlaneTakeoff",
+        "agents": "Users",
+        "customers": "UserCircle",
+        "accounting": "Wallet",
+        "reports": "BarChart3",
+        "settings": "Settings",
+        "logout": "LogOut",
+        "flights": "Plane",
+        "hotels": "Hotel",
+        "visas": "FileText",
+        "packages": "Briefcase"
+      }
+    }
+  },
+  "universal_guidelines": [
+    "Use 'sonner' for all toast notifications.",
+    "Do not use generic gradients. Use solid colors or subtle mesh gradients.",
+    "Ensure all interactive elements have hover states that change color or lift.",
+    "Use 'Manrope' for all Headings to give it a modern, travel-tech feel.",
+    "Sidebar should be fixed on desktop, collapsible on mobile.",
+    "Always use the provided 'data-testid' for testing stability.",
+    "Charts should use the brand colors (#00A99D, #0077C0, #009C5E).",
+    "Tables must have a clean header with 'bg-slate-50' and 'text-slate-500'.",
+    "Use 'badge' components for status indicators (Confirmed, Pending, Cancelled)."
+  ]
+}
