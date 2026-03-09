@@ -9,7 +9,8 @@ import {
   BarChart3, 
   LogOut,
   DollarSign,
-  Settings as SettingsIcon
+  Settings as SettingsIcon,
+  Map
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -25,6 +26,7 @@ export const Sidebar = () => {
   const adminLinks = [
     { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
     { to: '/bookings', icon: PlaneTakeoff, label: 'Bookings' },
+    { to: '/itineraries', icon: Map, label: 'Itineraries' },
     { to: '/agents', icon: Users, label: 'Agents' },
     { to: '/customers', icon: UserCircle, label: 'Customers' },
     { to: '/commissions', icon: DollarSign, label: 'Commissions' },
@@ -36,6 +38,7 @@ export const Sidebar = () => {
   const agentLinks = [
     { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
     { to: '/bookings', icon: PlaneTakeoff, label: 'My Bookings' },
+    { to: '/itineraries', icon: Map, label: 'Itineraries' },
     { to: '/customers', icon: UserCircle, label: 'Customers' },
     { to: '/commissions', icon: DollarSign, label: 'My Commissions' },
   ];

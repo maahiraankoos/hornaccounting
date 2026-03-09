@@ -6,7 +6,7 @@ import json
 from datetime import datetime, timedelta
 
 class TravelSystemTester:
-    def __init__(self, base_url="https://trip-ops.preview.emergentagent.com"):
+    def __init__(self, base_url="https://travel-agent-hub-8.preview.emergentagent.com"):
         self.base_url = base_url
         self.admin_token = None
         self.agent_token = None

@@ -14,6 +14,7 @@ import { Accounting } from './pages/Accounting';
 import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
 import { Receipt } from './pages/Receipt';
+import { Itineraries } from './pages/Itineraries';
 import './App.css';
 
 function App() {
@@ -93,6 +94,15 @@ function App() {
               element={
                 <PrivateRoute adminOnly>
                   <Settings />
+                </PrivateRoute>
+              }
+            />
+            
+            <Route
+              path="/itineraries"
+              element={
+                <PrivateRoute>
+                  <Itineraries />
                 </PrivateRoute>
               }
             />

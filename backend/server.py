@@ -155,6 +155,31 @@ class ActivityLog(BaseModel):
     details: Optional[str] = None
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+class Itinerary(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    itinerary_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    customer_id: str
+    customer_name: str
+    customer_email: EmailStr
+    title: str
+    destination: str
+    duration_days: int
+    suggested_price: float
+    description: Optional[str] = None
+    daily_activities: dict  # {day: activities list}
+    status: Literal["draft", "sent", "accepted", "rejected"] = "draft"
+    created_by: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class ItineraryCreate(BaseModel):
+    customer_id: str
+    title: str
+    destination: str
+    duration_days: int
+    suggested_price: float
+    description: Optional[str] = None
+    daily_activities: dict
+
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
@@ -876,6 +901,167 @@ async def update_booking_payment(booking_id: str, payment_data: dict, current_us
     await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), f"Updated payment for booking", "booking", booking_id, f"Paid: ${paid_amount}")
     
     return {"message": "Payment updated successfully", "payment_status": payment_status}
+
+@api_router.get("/itineraries", response_model=List[Itinerary])
+async def get_itineraries(current_user: dict = Depends(get_current_user)):
+    filter_query = {}
+    if current_user['role'] == 'agent':
+        filter_query['created_by'] = current_user['user_id']
+    
+    itineraries = await db.itineraries.find(filter_query, {"_id": 0}).to_list(1000)
+    for itinerary in itineraries:
+        if isinstance(itinerary.get('created_at'), str):
+            itinerary['created_at'] = datetime.fromisoformat(itinerary['created_at'])
+    return itineraries
+
+@api_router.get("/itineraries/{itinerary_id}")
+async def get_itinerary(itinerary_id: str, current_user: dict = Depends(get_current_user)):
+    itinerary = await db.itineraries.find_one({"itinerary_id": itinerary_id}, {"_id": 0})
+    if not itinerary:
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    
+    if isinstance(itinerary.get('created_at'), str):
+        itinerary['created_at'] = datetime.fromisoformat(itinerary['created_at'])
+    
+    return itinerary
+
+@api_router.post("/itineraries", response_model=Itinerary)
+async def create_itinerary(itinerary_data: ItineraryCreate, current_user: dict = Depends(get_current_user)):
+    customer = await db.customers.find_one({"customer_id": itinerary_data.customer_id}, {"_id": 0})
+    if not customer:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    
+    itinerary = Itinerary(
+        **itinerary_data.model_dump(),
+        customer_name=customer['name'],
+        customer_email=customer['email'],
+        created_by=current_user['user_id']
+    )
+    
+    doc = itinerary.model_dump()
+    doc['created_at'] = doc['created_at'].isoformat()
+    
+    await db.itineraries.insert_one(doc)
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Created itinerary", "itinerary", itinerary.itinerary_id, f"Created itinerary: {itinerary.title}")
+    
+    return itinerary
+
+@api_router.put("/itineraries/{itinerary_id}")
+async def update_itinerary(itinerary_id: str, update_data: dict, current_user: dict = Depends(get_current_user)):
+    update_data.pop('itinerary_id', None)
+    update_data.pop('created_at', None)
+    update_data.pop('created_by', None)
+    update_data.pop('customer_name', None)
+    update_data.pop('customer_email', None)
+    
+    result = await db.itineraries.update_one({"itinerary_id": itinerary_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Updated itinerary", "itinerary", itinerary_id)
+    return {"message": "Itinerary updated successfully"}
+
+@api_router.delete("/itineraries/{itinerary_id}")
+async def delete_itinerary(itinerary_id: str, current_user: dict = Depends(get_current_user)):
+    result = await db.itineraries.delete_one({"itinerary_id": itinerary_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Deleted itinerary", "itinerary", itinerary_id)
+    return {"message": "Itinerary deleted successfully"}
+
+@api_router.post("/itineraries/{itinerary_id}/send")
+async def send_itinerary(itinerary_id: str, current_user: dict = Depends(get_current_user)):
+    itinerary = await db.itineraries.find_one({"itinerary_id": itinerary_id}, {"_id": 0})
+    if not itinerary:
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    
+    settings = await db.settings.find_one({}, {"_id": 0})
+    if not settings:
+        settings = {
+            "company_name": "Horn Travel",
+            "company_email": "info@horntravel.com.au"
+        }
+    
+    # Build daily activities HTML
+    activities_html = ""
+    for day, activities in sorted(itinerary.get('daily_activities', {}).items(), key=lambda x: int(x[0])):
+        activities_html += f"""
+        <div style="margin-bottom: 20px; padding: 15px; background: white; border-radius: 8px;">
+            <h3 style="color: #0077C0; margin: 0 0 10px 0;">Day {day}</h3>
+            <ul style="margin: 0; padding-left: 20px;">
+        """
+        for activity in activities:
+            activities_html += f"<li style='margin: 5px 0; color: #333;'>{activity}</li>"
+        activities_html += "</ul></div>"
+    
+    html_content = f"""
+    <div style="font-family: Arial, sans-serif; max-width: 700px; margin: 0 auto;">
+        <div style="background: linear-gradient(135deg, #0077C0 0%, #00A99D 100%); padding: 40px; text-align: center;">
+            <h1 style="color: white; margin: 0; font-size: 32px;">Your Custom Itinerary</h1>
+            <p style="color: white; margin: 10px 0 0 0; opacity: 0.9;">{settings['company_name']}</p>
+        </div>
+        
+        <div style="padding: 30px; background: #f8f9fa;">
+            <div style="background: white; padding: 25px; border-radius: 8px; margin-bottom: 20px;">
+                <h2 style="color: #0077C0; margin: 0 0 15px 0;">{itinerary['title']}</h2>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                    <div>
+                        <p style="margin: 5px 0; color: #666; font-size: 14px;"><strong>Destination:</strong> {itinerary['destination']}</p>
+                        <p style="margin: 5px 0; color: #666; font-size: 14px;"><strong>Duration:</strong> {itinerary['duration_days']} days</p>
+                    </div>
+                    <div>
+                        <p style="margin: 5px 0; color: #00A99D; font-size: 24px; font-weight: bold; text-align: right;">
+                            ${itinerary['suggested_price']:,.2f}
+                        </p>
+                        <p style="margin: 0; color: #666; font-size: 14px; text-align: right;">Suggested Price</p>
+                    </div>
+                </div>
+                {f'<p style="color: #666; line-height: 1.6;">{itinerary.get("description", "")}</p>' if itinerary.get('description') else ''}
+            </div>
+            
+            <h2 style="color: #0077C0; margin: 30px 0 15px 0;">Daily Itinerary</h2>
+            {activities_html}
+            
+            <div style="background: white; padding: 20px; border-radius: 8px; margin-top: 30px; text-align: center;">
+                <p style="color: #666; margin: 0 0 15px 0;">Interested in this itinerary?</p>
+                <p style="margin: 0;">
+                    <a href="mailto:{settings['company_email']}" style="background: #0077C0; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; display: inline-block;">
+                        Contact Us to Book
+                    </a>
+                </p>
+            </div>
+        </div>
+        
+        <div style="background: #0F172A; padding: 20px; text-align: center; color: #94a3b8; font-size: 12px;">
+            <p>{settings['company_name']} | {settings['company_email']}</p>
+        </div>
+    </div>
+    """
+    
+    try:
+        await asyncio.to_thread(
+            resend.Emails.send,
+            {
+                "from": SENDER_EMAIL,
+                "to": [itinerary['customer_email']],
+                "cc": [settings['company_email']],
+                "subject": f"Your Custom Itinerary: {itinerary['title']}",
+                "html": html_content
+            }
+        )
+        
+        await db.itineraries.update_one(
+            {"itinerary_id": itinerary_id},
+            {"$set": {"status": "sent"}}
+        )
+        
+        await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Sent itinerary", "itinerary", itinerary_id, f"Sent to {itinerary['customer_email']}")
+        
+        return {"message": "Itinerary sent successfully"}
+    except Exception as e:
+        logger.error(f"Failed to send itinerary: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to send itinerary email")
 
 app.include_router(api_router)
 
