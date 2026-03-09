@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Layout } from '../components/Layout';
 import axios from '../lib/axios';
 import { Plus, Search, Mail, Phone, Edit2, Trash2 } from 'lucide-react';
@@ -119,6 +119,10 @@ export const Customers = () => {
     }
   };
 
+  const handleInputChange = useCallback((field, value) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+  }, []);
+
   if (loading) {
     return (
       <Layout>
@@ -128,110 +132,6 @@ export const Customers = () => {
       </Layout>
     );
   }
-
-  const CustomerForm = ({ onSubmit, submitText }) => (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <Label>Full Name *</Label>
-          <Input
-            value={formData.name}
-            onChange={(e) => setFormData({...formData, name: e.target.value})}
-            data-testid="name-input"
-            required
-          />
-        </div>
-        <div>
-          <Label>Email *</Label>
-          <Input
-            type="email"
-            value={formData.email}
-            onChange={(e) => setFormData({...formData, email: e.target.value})}
-            data-testid="email-input"
-            required
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <Label>Phone *</Label>
-          <Input
-            type="tel"
-            value={formData.phone}
-            onChange={(e) => setFormData({...formData, phone: e.target.value})}
-            data-testid="phone-input"
-            required
-          />
-        </div>
-        <div>
-          <Label>Date of Birth</Label>
-          <Input
-            type="date"
-            value={formData.date_of_birth}
-            onChange={(e) => setFormData({...formData, date_of_birth: e.target.value})}
-            data-testid="dob-input"
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <Label>Passport Number</Label>
-          <Input
-            value={formData.passport_number}
-            onChange={(e) => setFormData({...formData, passport_number: e.target.value})}
-            data-testid="passport-input"
-          />
-        </div>
-        <div>
-          <Label>Nationality</Label>
-          <Input
-            value={formData.nationality}
-            onChange={(e) => setFormData({...formData, nationality: e.target.value})}
-            data-testid="nationality-input"
-          />
-        </div>
-      </div>
-
-      <div>
-        <Label>Address</Label>
-        <Input
-          value={formData.address}
-          onChange={(e) => setFormData({...formData, address: e.target.value})}
-          data-testid="address-input"
-        />
-      </div>
-
-      <div>
-        <Label>Notes</Label>
-        <textarea
-          value={formData.notes}
-          onChange={(e) => setFormData({...formData, notes: e.target.value})}
-          data-testid="notes-input"
-          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0077C0]"
-          rows="3"
-          placeholder="Additional customer notes..."
-        />
-      </div>
-
-      <div className="flex gap-3 justify-end">
-        <Button 
-          type="button" 
-          variant="outline" 
-          onClick={() => {
-            setShowCreateModal(false);
-            setShowEditModal(false);
-          }}
-        >
-          Cancel
-        </Button>
-        <Button type="submit" className="bg-[#0077C0] hover:bg-[#00609C] text-white">
-          {submitText}
-        </Button>
-      </div>
-    </form>
-  );
 
   return (
     <Layout>
@@ -244,7 +144,19 @@ export const Customers = () => {
             <p className="text-slate-600 mt-2">Manage your customer database</p>
           </div>
           <Button
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => {
+              setFormData({
+                name: '',
+                email: '',
+                phone: '',
+                address: '',
+                passport_number: '',
+                date_of_birth: '',
+                nationality: '',
+                notes: ''
+              });
+              setShowCreateModal(true);
+            }}
             data-testid="create-customer-button"
             className="bg-[#0077C0] hover:bg-[#00609C] text-white"
           >
@@ -342,7 +254,100 @@ export const Customers = () => {
             <DialogHeader>
               <DialogTitle>Add New Customer</DialogTitle>
             </DialogHeader>
-            <CustomerForm onSubmit={handleCreateCustomer} submitText="Add Customer" />
+            <form onSubmit={handleCreateCustomer} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Full Name *</Label>
+                  <Input
+                    value={formData.name}
+                    onChange={(e) => handleInputChange('name', e.target.value)}
+                    data-testid="name-input"
+                    required
+                  />
+                </div>
+                <div>
+                  <Label>Email *</Label>
+                  <Input
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => handleInputChange('email', e.target.value)}
+                    data-testid="email-input"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Phone *</Label>
+                  <Input
+                    type="tel"
+                    value={formData.phone}
+                    onChange={(e) => handleInputChange('phone', e.target.value)}
+                    data-testid="phone-input"
+                    required
+                  />
+                </div>
+                <div>
+                  <Label>Date of Birth</Label>
+                  <Input
+                    type="date"
+                    value={formData.date_of_birth}
+                    onChange={(e) => handleInputChange('date_of_birth', e.target.value)}
+                    data-testid="dob-input"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Passport Number</Label>
+                  <Input
+                    value={formData.passport_number}
+                    onChange={(e) => handleInputChange('passport_number', e.target.value)}
+                    data-testid="passport-input"
+                  />
+                </div>
+                <div>
+                  <Label>Nationality</Label>
+                  <Input
+                    value={formData.nationality}
+                    onChange={(e) => handleInputChange('nationality', e.target.value)}
+                    data-testid="nationality-input"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <Label>Address</Label>
+                <Input
+                  value={formData.address}
+                  onChange={(e) => handleInputChange('address', e.target.value)}
+                  data-testid="address-input"
+                />
+              </div>
+
+              <div>
+                <Label>Notes</Label>
+                <textarea
+                  value={formData.notes}
+                  onChange={(e) => handleInputChange('notes', e.target.value)}
+                  data-testid="notes-input"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0077C0]"
+                  rows="3"
+                  placeholder="Additional customer notes..."
+                />
+              </div>
+
+              <div className="flex gap-3 justify-end">
+                <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" className="bg-[#0077C0] hover:bg-[#00609C] text-white">
+                  Add Customer
+                </Button>
+              </div>
+            </form>
           </DialogContent>
         </Dialog>
 
@@ -351,7 +356,100 @@ export const Customers = () => {
             <DialogHeader>
               <DialogTitle>Edit Customer</DialogTitle>
             </DialogHeader>
-            <CustomerForm onSubmit={handleUpdateCustomer} submitText="Update Customer" />
+            <form onSubmit={handleUpdateCustomer} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Full Name *</Label>
+                  <Input
+                    value={formData.name}
+                    onChange={(e) => handleInputChange('name', e.target.value)}
+                    data-testid="name-input"
+                    required
+                  />
+                </div>
+                <div>
+                  <Label>Email *</Label>
+                  <Input
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => handleInputChange('email', e.target.value)}
+                    data-testid="email-input"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Phone *</Label>
+                  <Input
+                    type="tel"
+                    value={formData.phone}
+                    onChange={(e) => handleInputChange('phone', e.target.value)}
+                    data-testid="phone-input"
+                    required
+                  />
+                </div>
+                <div>
+                  <Label>Date of Birth</Label>
+                  <Input
+                    type="date"
+                    value={formData.date_of_birth}
+                    onChange={(e) => handleInputChange('date_of_birth', e.target.value)}
+                    data-testid="dob-input"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Passport Number</Label>
+                  <Input
+                    value={formData.passport_number}
+                    onChange={(e) => handleInputChange('passport_number', e.target.value)}
+                    data-testid="passport-input"
+                  />
+                </div>
+                <div>
+                  <Label>Nationality</Label>
+                  <Input
+                    value={formData.nationality}
+                    onChange={(e) => handleInputChange('nationality', e.target.value)}
+                    data-testid="nationality-input"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <Label>Address</Label>
+                <Input
+                  value={formData.address}
+                  onChange={(e) => handleInputChange('address', e.target.value)}
+                  data-testid="address-input"
+                />
+              </div>
+
+              <div>
+                <Label>Notes</Label>
+                <textarea
+                  value={formData.notes}
+                  onChange={(e) => handleInputChange('notes', e.target.value)}
+                  data-testid="notes-input"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0077C0]"
+                  rows="3"
+                  placeholder="Additional customer notes..."
+                />
+              </div>
+
+              <div className="flex gap-3 justify-end">
+                <Button type="button" variant="outline" onClick={() => setShowEditModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" className="bg-[#0077C0] hover:bg-[#00609C] text-white">
+                  Update Customer
+                </Button>
+              </div>
+            </form>
           </DialogContent>
         </Dialog>
       </div>

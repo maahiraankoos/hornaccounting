@@ -121,12 +121,6 @@ export const Login = () => {
               </p>
             </div>
           </div>
-
-          <div className="mt-6 text-center text-sm text-slate-500">
-            <p>Demo Credentials:</p>
-            <p className="mt-1">Admin: admin@horntravel.com / admin123</p>
-            <p>Agent: agent@horntravel.com / agent123</p>
-          </div>
         </div>
       </div>
     </div>

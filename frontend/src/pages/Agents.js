@@ -270,6 +270,18 @@ export const Agents = () => {
                   data-testid="phone-input"
                 />
               </div>
+              <div>
+                <Label>Role *</Label>
+                <Select value={formData.role} onValueChange={(value) => setFormData({...formData, role: value})}>
+                  <SelectTrigger data-testid="role-select">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="agent">Travel Agent</SelectItem>
+                    <SelectItem value="admin">Admin</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="flex gap-3 justify-end">
                 <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>
                   Cancel
