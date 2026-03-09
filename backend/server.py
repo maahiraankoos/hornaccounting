@@ -97,7 +97,6 @@ class Booking(BaseModel):
     travelers: int = 1
     total_amount: float
     paid_amount: float = 0.0
-    commission_rate: float = 10.0
     commission_amount: float = 0.0
     status: Literal["pending", "confirmed", "cancelled", "completed"] = "pending"
     payment_status: Literal["unpaid", "partial", "paid"] = "unpaid"
@@ -113,7 +112,7 @@ class BookingCreate(BaseModel):
     travelers: int = 1
     total_amount: float
     paid_amount: float = 0.0
-    commission_rate: float = 10.0
+    commission_amount: float = 0.0
     notes: Optional[str] = None
 
 class Commission(BaseModel):
@@ -431,7 +430,7 @@ async def create_booking(booking_data: BookingCreate, current_user: dict = Depen
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
     
-    commission_amount = booking_data.total_amount * (booking_data.commission_rate / 100)
+    commission_amount = booking_data.commission_amount
     
     paid_amount = booking_data.paid_amount
     if paid_amount >= booking_data.total_amount:
@@ -456,15 +455,16 @@ async def create_booking(booking_data: BookingCreate, current_user: dict = Depen
     
     await db.bookings.insert_one(doc)
     
-    commission = Commission(
-        booking_id=booking.booking_id,
-        agent_id=current_user['user_id'],
-        agent_name=agent['name'],
-        amount=commission_amount
-    )
-    comm_doc = commission.model_dump()
-    comm_doc['created_at'] = comm_doc['created_at'].isoformat()
-    await db.commissions.insert_one(comm_doc)
+    if commission_amount > 0:
+        commission = Commission(
+            booking_id=booking.booking_id,
+            agent_id=current_user['user_id'],
+            agent_name=agent['name'],
+            amount=commission_amount
+        )
+        comm_doc = commission.model_dump()
+        comm_doc['created_at'] = comm_doc['created_at'].isoformat()
+        await db.commissions.insert_one(comm_doc)
     
     transaction = Transaction(
         transaction_type="revenue",

@@ -35,7 +35,7 @@ export const Bookings = () => {
     travelers: 1,
     total_amount: '',
     paid_amount: '',
-    commission_rate: '10',
+    commission_amount: '',
     notes: ''
   });
 
@@ -85,7 +85,7 @@ export const Bookings = () => {
         ...formData,
         total_amount: parseFloat(formData.total_amount),
         paid_amount: parseFloat(formData.paid_amount) || 0,
-        commission_rate: parseFloat(formData.commission_rate),
+        commission_amount: parseFloat(formData.commission_amount) || 0,
         travelers: parseInt(formData.travelers)
       });
       
@@ -99,7 +99,8 @@ export const Bookings = () => {
         end_date: '',
         travelers: 1,
         total_amount: '',
-        commission_rate: '10',
+        paid_amount: '',
+        commission_amount: '',
         notes: ''
       });
       fetchData();
@@ -490,18 +491,18 @@ export const Bookings = () => {
               </div>
 
               <div>
-                <Label>Commission Rate (%) *</Label>
+                <Label>Commission Amount ($)</Label>
                 <Input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    value={formData.commission_rate}
-                    onChange={(e) => setFormData({...formData, commission_rate: e.target.value})}
-                    data-testid="commission-rate-input"
-                    required
-                  />
-                </div>
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={formData.commission_amount}
+                  onChange={(e) => setFormData({...formData, commission_amount: e.target.value})}
+                  data-testid="commission-amount-input"
+                  placeholder="0.00"
+                />
+                <p className="text-xs text-slate-500 mt-1">Enter the commission amount in dollars for this booking</p>
+              </div>
 
               <div>
                 <Label>Notes</Label>
