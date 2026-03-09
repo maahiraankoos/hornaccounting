@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Layout } from '../components/Layout';
 import axios from '../lib/axios';
-import { Plus, TrendingUp, TrendingDown, Wallet, DollarSign } from 'lucide-react';
+import { Plus, TrendingUp, TrendingDown, Wallet, DollarSign, Edit2, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -13,6 +13,8 @@ export const Accounting = () => {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editingTransaction, setEditingTransaction] = useState(null);
   const [stats, setStats] = useState({ revenue: 0, expenses: 0, commissions: 0, profit: 0 });
   const [formData, setFormData] = useState({
     transaction_type: 'expense',
@@ -60,6 +62,48 @@ export const Accounting = () => {
     }
   };
 
+  const handleEditTransaction = (transaction) => {
+    setEditingTransaction(transaction);
+    setFormData({
+      transaction_type: transaction.transaction_type,
+      category: transaction.category,
+      amount: transaction.amount.toString(),
+      description: transaction.description
+    });
+    setShowEditModal(true);
+  };
+
+  const handleUpdateTransaction = async (e) => {
+    e.preventDefault();
+    
+    try {
+      await axios.put(`/transactions/${editingTransaction.transaction_id}`, {
+        transaction_type: formData.transaction_type,
+        category: formData.category,
+        amount: parseFloat(formData.amount),
+        description: formData.description
+      });
+      toast.success('Transaction updated successfully');
+      setShowEditModal(false);
+      setEditingTransaction(null);
+      fetchTransactions();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to update transaction');
+    }
+  };
+
+  const handleDeleteTransaction = async (transactionId) => {
+    if (!window.confirm('Are you sure you want to delete this transaction? This action cannot be undone.')) return;
+    
+    try {
+      await axios.delete(`/transactions/${transactionId}`);
+      toast.success('Transaction deleted successfully');
+      fetchTransactions();
+    } catch (error) {
+      toast.error('Failed to delete transaction');
+    }
+  };
+
   if (loading) {
     return (
       <Layout>
@@ -81,7 +125,10 @@ export const Accounting = () => {
             <p className="text-slate-600 mt-2">Track revenue, expenses, and profitability</p>
           </div>
           <Button
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => {
+              setFormData({ transaction_type: 'expense', category: '', amount: '', description: '' });
+              setShowCreateModal(true);
+            }}
             data-testid="create-transaction-button"
             className="bg-[#0077C0] hover:bg-[#00609C] text-white"
           >
@@ -144,6 +191,7 @@ export const Accounting = () => {
                   <th>Description</th>
                   <th>Amount</th>
                   <th>Date</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -172,11 +220,33 @@ export const Accounting = () => {
                         {transaction.transaction_type === 'revenue' ? '+' : '-'}${transaction.amount.toLocaleString()}
                       </td>
                       <td>{new Date(transaction.created_at).toLocaleDateString()}</td>
+                      <td>
+                        <div className="flex gap-2">
+                          {transaction.transaction_type !== 'commission' && (
+                            <button
+                              onClick={() => handleEditTransaction(transaction)}
+                              data-testid={`edit-transaction-${transaction.transaction_id}`}
+                              className="p-2 text-[#0077C0] hover:bg-blue-50 rounded"
+                              title="Edit transaction"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleDeleteTransaction(transaction.transaction_id)}
+                            data-testid={`delete-transaction-${transaction.transaction_id}`}
+                            className="p-2 text-red-600 hover:bg-red-50 rounded"
+                            title="Delete transaction"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="6" className="text-center py-8 text-slate-500">
+                    <td colSpan="7" className="text-center py-8 text-slate-500">
                       No transactions found
                     </td>
                   </tr>
@@ -248,6 +318,72 @@ export const Accounting = () => {
                 </Button>
                 <Button type="submit" data-testid="submit-transaction-button" className="bg-[#0077C0] hover:bg-[#00609C] text-white">
                   Add Transaction
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={showEditModal} onOpenChange={setShowEditModal}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Edit Transaction</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleUpdateTransaction} data-testid="edit-transaction-form" className="space-y-4">
+              <div>
+                <Label>Transaction Type *</Label>
+                <Select value={formData.transaction_type} onValueChange={(value) => setFormData({...formData, transaction_type: value})}>
+                  <SelectTrigger data-testid="edit-type-select">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="revenue">Revenue</SelectItem>
+                    <SelectItem value="expense">Expense</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label>Category *</Label>
+                <Input
+                  value={formData.category}
+                  onChange={(e) => setFormData({...formData, category: e.target.value})}
+                  data-testid="edit-category-input"
+                  required
+                />
+              </div>
+
+              <div>
+                <Label>Amount ($) *</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={formData.amount}
+                  onChange={(e) => setFormData({...formData, amount: e.target.value})}
+                  data-testid="edit-amount-input"
+                  required
+                />
+              </div>
+
+              <div>
+                <Label>Description *</Label>
+                <textarea
+                  value={formData.description}
+                  onChange={(e) => setFormData({...formData, description: e.target.value})}
+                  data-testid="edit-description-input"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0077C0]"
+                  rows="3"
+                  required
+                />
+              </div>
+
+              <div className="flex gap-3 justify-end">
+                <Button type="button" variant="outline" onClick={() => setShowEditModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" data-testid="update-transaction-button" className="bg-[#0077C0] hover:bg-[#00609C] text-white">
+                  Update Transaction
                 </Button>
               </div>
             </form>

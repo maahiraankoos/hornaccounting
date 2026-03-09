@@ -644,6 +644,48 @@ async def get_transactions(current_user: dict = Depends(get_current_user)):
             trans['created_at'] = datetime.fromisoformat(trans['created_at'])
     return transactions
 
+@api_router.get("/transactions/{transaction_id}")
+async def get_transaction(transaction_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can view transactions")
+    
+    transaction = await db.transactions.find_one({"transaction_id": transaction_id}, {"_id": 0})
+    if not transaction:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    
+    if isinstance(transaction.get('created_at'), str):
+        transaction['created_at'] = datetime.fromisoformat(transaction['created_at'])
+    
+    return transaction
+
+@api_router.put("/transactions/{transaction_id}")
+async def update_transaction(transaction_id: str, update_data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can update transactions")
+    
+    update_data.pop('transaction_id', None)
+    update_data.pop('created_at', None)
+    update_data.pop('created_by', None)
+    
+    result = await db.transactions.update_one({"transaction_id": transaction_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Updated transaction", "transaction", transaction_id)
+    return {"message": "Transaction updated successfully"}
+
+@api_router.delete("/transactions/{transaction_id}")
+async def delete_transaction(transaction_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can delete transactions")
+    
+    result = await db.transactions.delete_one({"transaction_id": transaction_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Deleted transaction", "transaction", transaction_id)
+    return {"message": "Transaction deleted successfully"}
+
 @api_router.post("/transactions", response_model=Transaction)
 async def create_transaction(trans_data: TransactionCreate, current_user: dict = Depends(get_current_user)):
     if current_user['role'] != 'admin':
