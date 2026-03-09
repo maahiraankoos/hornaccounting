@@ -446,7 +446,6 @@ async def create_booking(booking_data: BookingCreate, current_user: dict = Depen
         customer_email=customer['email'],
         agent_id=current_user['user_id'],
         agent_name=agent['name'],
-        commission_amount=commission_amount,
         payment_status=payment_status
     )
     
