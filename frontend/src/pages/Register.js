@@ -137,19 +137,6 @@ export const Register = () => {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Role</label>
-                <select
-                  value={formData.role}
-                  onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                  data-testid="role-select"
-                  className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0077C0] focus:border-transparent"
-                >
-                  <option value="agent">Travel Agent</option>
-                  <option value="admin">Admin</option>
-                </select>
-              </div>
-
               <button
                 type="submit"
                 disabled={loading}

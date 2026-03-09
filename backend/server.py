@@ -121,7 +121,7 @@ class Commission(BaseModel):
     agent_id: str
     agent_name: str
     amount: float
-    status: Literal["pending", "paid"] = "pending"
+    status: Literal["pending", "paid", "cancelled"] = "pending"
     paid_date: Optional[datetime] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -535,6 +535,69 @@ async def get_commissions(current_user: dict = Depends(get_current_user)):
         if comm.get('paid_date') and isinstance(comm['paid_date'], str):
             comm['paid_date'] = datetime.fromisoformat(comm['paid_date'])
     return commissions
+
+@api_router.get("/commissions/{commission_id}")
+async def get_commission(commission_id: str, current_user: dict = Depends(get_current_user)):
+    commission = await db.commissions.find_one({"commission_id": commission_id}, {"_id": 0})
+    if not commission:
+        raise HTTPException(status_code=404, detail="Commission not found")
+    
+    if isinstance(commission.get('created_at'), str):
+        commission['created_at'] = datetime.fromisoformat(commission['created_at'])
+    if commission.get('paid_date') and isinstance(commission['paid_date'], str):
+        commission['paid_date'] = datetime.fromisoformat(commission['paid_date'])
+    
+    return commission
+
+@api_router.put("/commissions/{commission_id}")
+async def update_commission(commission_id: str, update_data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can update commissions")
+    
+    update_data.pop('commission_id', None)
+    update_data.pop('created_at', None)
+    update_data.pop('agent_id', None)
+    update_data.pop('booking_id', None)
+    
+    result = await db.commissions.update_one({"commission_id": commission_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Commission not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Updated commission", "commission", commission_id)
+    return {"message": "Commission updated successfully"}
+
+@api_router.delete("/commissions/{commission_id}")
+async def delete_commission(commission_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can delete commissions")
+    
+    result = await db.commissions.delete_one({"commission_id": commission_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Commission not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Deleted commission", "commission", commission_id)
+    return {"message": "Commission deleted successfully"}
+
+@api_router.put("/commissions/{commission_id}/cancel")
+async def cancel_commission(commission_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can cancel commissions")
+    
+    commission = await db.commissions.find_one({"commission_id": commission_id}, {"_id": 0})
+    if not commission:
+        raise HTTPException(status_code=404, detail="Commission not found")
+    
+    if commission['status'] == 'paid':
+        raise HTTPException(status_code=400, detail="Cannot cancel a paid commission")
+    
+    result = await db.commissions.update_one(
+        {"commission_id": commission_id},
+        {"$set": {"status": "cancelled"}}
+    )
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Cancelled commission", "commission", commission_id, f"Cancelled commission for {commission['agent_name']}")
+    
+    return {"message": "Commission cancelled successfully"}
 
 @api_router.put("/commissions/{commission_id}/pay")
 async def pay_commission(commission_id: str, current_user: dict = Depends(get_current_user)):
