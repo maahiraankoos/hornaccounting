@@ -1,72 +1,632 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from pydantic import BaseModel, Field, ConfigDict, EmailStr
+from typing import List, Optional, Literal
 import uuid
-from datetime import datetime, timezone
-
+from datetime import datetime, timezone, timedelta
+import bcrypt
+import jwt
+import asyncio
+import resend
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
+JWT_SECRET = os.environ.get('JWT_SECRET')
+JWT_ALGORITHM = os.environ.get('JWT_ALGORITHM', 'HS256')
+JWT_EXPIRATION_HOURS = int(os.environ.get('JWT_EXPIRATION_HOURS', 72))
+
+RESEND_API_KEY = os.environ.get('RESEND_API_KEY')
+SENDER_EMAIL = os.environ.get('SENDER_EMAIL')
+resend.api_key = RESEND_API_KEY
+
 app = FastAPI()
-
-# Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
+security = HTTPBearer()
 
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
+class User(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    user_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    email: EmailStr
+    name: str
+    role: Literal["admin", "agent"]
+    phone: Optional[str] = None
+    status: Literal["active", "inactive"] = "active"
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    password: str
+    name: str
+    role: Literal["admin", "agent"]
+    phone: Optional[str] = None
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
+
+class Customer(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    customer_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    email: EmailStr
+    phone: str
+    address: Optional[str] = None
+    passport_number: Optional[str] = None
+    date_of_birth: Optional[str] = None
+    nationality: Optional[str] = None
+    notes: Optional[str] = None
+    created_by: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class CustomerCreate(BaseModel):
+    name: str
+    email: EmailStr
+    phone: str
+    address: Optional[str] = None
+    passport_number: Optional[str] = None
+    date_of_birth: Optional[str] = None
+    nationality: Optional[str] = None
+    notes: Optional[str] = None
+
+class Booking(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    booking_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    customer_id: str
+    customer_name: str
+    customer_email: EmailStr
+    agent_id: str
+    agent_name: str
+    booking_type: Literal["flight", "hotel", "package", "visa"]
+    destination: str
+    start_date: str
+    end_date: Optional[str] = None
+    travelers: int = 1
+    total_amount: float
+    commission_rate: float = 10.0
+    commission_amount: float = 0.0
+    status: Literal["pending", "confirmed", "cancelled", "completed"] = "pending"
+    payment_status: Literal["unpaid", "partial", "paid"] = "unpaid"
+    notes: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class BookingCreate(BaseModel):
+    customer_id: str
+    booking_type: Literal["flight", "hotel", "package", "visa"]
+    destination: str
+    start_date: str
+    end_date: Optional[str] = None
+    travelers: int = 1
+    total_amount: float
+    commission_rate: float = 10.0
+    notes: Optional[str] = None
+
+class Commission(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    commission_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    booking_id: str
+    agent_id: str
+    agent_name: str
+    amount: float
+    status: Literal["pending", "paid"] = "pending"
+    paid_date: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class Transaction(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    transaction_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    transaction_type: Literal["revenue", "expense", "commission"]
+    category: str
+    amount: float
+    description: str
+    reference_id: Optional[str] = None
+    created_by: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class TransactionCreate(BaseModel):
+    transaction_type: Literal["revenue", "expense", "commission"]
+    category: str
+    amount: float
+    description: str
+    reference_id: Optional[str] = None
+
+class ActivityLog(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    log_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    user_name: str
+    action: str
+    entity_type: str
+    entity_id: str
+    details: Optional[str] = None
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+def verify_password(password: str, hashed: str) -> bool:
+    return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
+def create_token(user_id: str, email: str, role: str) -> str:
+    payload = {
+        "user_id": user_id,
+        "email": email,
+        "role": role,
+        "exp": datetime.now(timezone.utc) + timedelta(hours=JWT_EXPIRATION_HOURS)
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    try:
+        token = credentials.credentials
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        return payload
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token has expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+async def log_activity(user_id: str, user_name: str, action: str, entity_type: str, entity_id: str, details: Optional[str] = None):
+    log = ActivityLog(
+        user_id=user_id,
+        user_name=user_name,
+        action=action,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        details=details
+    )
+    doc = log.model_dump()
     doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+    await db.activity_logs.insert_one(doc)
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
+async def send_booking_email(booking: Booking, customer_email: str):
+    html_content = f"""
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <div style="background: linear-gradient(135deg, #0077C0 0%, #00A99D 100%); padding: 30px; text-align: center;">
+            <h1 style="color: white; margin: 0;">Horn Travel</h1>
+        </div>
+        <div style="padding: 30px; background: #f8f9fa;">
+            <h2 style="color: #0077C0;">Booking Confirmation</h2>
+            <p style="font-size: 16px; color: #333;">Dear {booking.customer_name},</p>
+            <p style="font-size: 14px; color: #666;">Your booking has been confirmed. Here are the details:</p>
+            
+            <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0;">
+                <table style="width: 100%; border-collapse: collapse;">
+                    <tr>
+                        <td style="padding: 10px; border-bottom: 1px solid #eee;"><strong>Booking ID:</strong></td>
+                        <td style="padding: 10px; border-bottom: 1px solid #eee;">{booking.booking_id}</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px; border-bottom: 1px solid #eee;"><strong>Type:</strong></td>
+                        <td style="padding: 10px; border-bottom: 1px solid #eee;">{booking.booking_type.upper()}</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px; border-bottom: 1px solid #eee;"><strong>Destination:</strong></td>
+                        <td style="padding: 10px; border-bottom: 1px solid #eee;">{booking.destination}</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px; border-bottom: 1px solid #eee;"><strong>Travel Date:</strong></td>
+                        <td style="padding: 10px; border-bottom: 1px solid #eee;">{booking.start_date}</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px; border-bottom: 1px solid #eee;"><strong>Travelers:</strong></td>
+                        <td style="padding: 10px; border-bottom: 1px solid #eee;">{booking.travelers}</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px;"><strong>Total Amount:</strong></td>
+                        <td style="padding: 10px; color: #00A99D; font-size: 18px; font-weight: bold;">${booking.total_amount:,.2f}</td>
+                    </tr>
+                </table>
+            </div>
+            
+            <p style="font-size: 14px; color: #666;">Your travel agent <strong>{booking.agent_name}</strong> will contact you shortly with further details.</p>
+            <p style="font-size: 14px; color: #666;">Thank you for choosing Horn Travel!</p>
+        </div>
+        <div style="background: #0F172A; padding: 20px; text-align: center; color: #94a3b8; font-size: 12px;">
+            <p>Horn Travel | info@horntravel.com.au</p>
+        </div>
+    </div>
+    """
     
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+    try:
+        await asyncio.to_thread(
+            resend.Emails.send,
+            {
+                "from": SENDER_EMAIL,
+                "to": [customer_email, "info@horntravel.com.au"],
+                "subject": f"Booking Confirmation - {booking.booking_type.upper()} to {booking.destination}",
+                "html": html_content
+            }
+        )
+        logger.info(f"Booking email sent for {booking.booking_id}")
+    except Exception as e:
+        logger.error(f"Failed to send email: {str(e)}")
 
-# Include the router in the main app
+@api_router.post("/auth/register")
+async def register(user_data: UserCreate):
+    existing = await db.users.find_one({"email": user_data.email}, {"_id": 0})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    hashed_pw = hash_password(user_data.password)
+    user = User(**user_data.model_dump(exclude={"password"}))
+    
+    doc = user.model_dump()
+    doc['password'] = hashed_pw
+    doc['created_at'] = doc['created_at'].isoformat()
+    
+    await db.users.insert_one(doc)
+    token = create_token(user.user_id, user.email, user.role)
+    
+    return {"token": token, "user": user.model_dump()}
+
+@api_router.post("/auth/login")
+async def login(credentials: UserLogin):
+    user_doc = await db.users.find_one({"email": credentials.email}, {"_id": 0})
+    if not user_doc:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    if not verify_password(credentials.password, user_doc['password']):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    if user_doc['status'] != 'active':
+        raise HTTPException(status_code=403, detail="Account is inactive")
+    
+    token = create_token(user_doc['user_id'], user_doc['email'], user_doc['role'])
+    user_doc.pop('password')
+    
+    return {"token": token, "user": user_doc}
+
+@api_router.get("/auth/me")
+async def get_me(current_user: dict = Depends(get_current_user)):
+    user_doc = await db.users.find_one({"user_id": current_user['user_id']}, {"_id": 0, "password": 0})
+    if not user_doc:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user_doc
+
+@api_router.get("/agents", response_model=List[User])
+async def get_agents(current_user: dict = Depends(get_current_user)):
+    agents = await db.users.find({"role": "agent"}, {"_id": 0, "password": 0}).to_list(1000)
+    for agent in agents:
+        if isinstance(agent.get('created_at'), str):
+            agent['created_at'] = datetime.fromisoformat(agent['created_at'])
+    return agents
+
+@api_router.post("/agents", response_model=User)
+async def create_agent(user_data: UserCreate, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can create agents")
+    
+    existing = await db.users.find_one({"email": user_data.email}, {"_id": 0})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    hashed_pw = hash_password(user_data.password)
+    user = User(**user_data.model_dump(exclude={"password"}))
+    
+    doc = user.model_dump()
+    doc['password'] = hashed_pw
+    doc['created_at'] = doc['created_at'].isoformat()
+    
+    await db.users.insert_one(doc)
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Created agent", "agent", user.user_id, f"Created agent: {user.name}")
+    
+    return user
+
+@api_router.put("/agents/{agent_id}")
+async def update_agent(agent_id: str, update_data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can update agents")
+    
+    update_data.pop('password', None)
+    update_data.pop('user_id', None)
+    
+    result = await db.users.update_one({"user_id": agent_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Updated agent", "agent", agent_id)
+    return {"message": "Agent updated successfully"}
+
+@api_router.delete("/agents/{agent_id}")
+async def delete_agent(agent_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can delete agents")
+    
+    result = await db.users.delete_one({"user_id": agent_id, "role": "agent"})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Deleted agent", "agent", agent_id)
+    return {"message": "Agent deleted successfully"}
+
+@api_router.get("/customers", response_model=List[Customer])
+async def get_customers(current_user: dict = Depends(get_current_user)):
+    customers = await db.customers.find({}, {"_id": 0}).to_list(1000)
+    for customer in customers:
+        if isinstance(customer.get('created_at'), str):
+            customer['created_at'] = datetime.fromisoformat(customer['created_at'])
+    return customers
+
+@api_router.post("/customers", response_model=Customer)
+async def create_customer(customer_data: CustomerCreate, current_user: dict = Depends(get_current_user)):
+    customer = Customer(**customer_data.model_dump(), created_by=current_user['user_id'])
+    
+    doc = customer.model_dump()
+    doc['created_at'] = doc['created_at'].isoformat()
+    
+    await db.customers.insert_one(doc)
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Created customer", "customer", customer.customer_id, f"Created customer: {customer.name}")
+    
+    return customer
+
+@api_router.put("/customers/{customer_id}")
+async def update_customer(customer_id: str, update_data: dict, current_user: dict = Depends(get_current_user)):
+    update_data.pop('customer_id', None)
+    update_data.pop('created_at', None)
+    
+    result = await db.customers.update_one({"customer_id": customer_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Updated customer", "customer", customer_id)
+    return {"message": "Customer updated successfully"}
+
+@api_router.delete("/customers/{customer_id}")
+async def delete_customer(customer_id: str, current_user: dict = Depends(get_current_user)):
+    result = await db.customers.delete_one({"customer_id": customer_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Deleted customer", "customer", customer_id)
+    return {"message": "Customer deleted successfully"}
+
+@api_router.get("/bookings", response_model=List[Booking])
+async def get_bookings(current_user: dict = Depends(get_current_user), booking_type: Optional[str] = None):
+    filter_query = {}
+    if current_user['role'] == 'agent':
+        filter_query['agent_id'] = current_user['user_id']
+    if booking_type:
+        filter_query['booking_type'] = booking_type
+    
+    bookings = await db.bookings.find(filter_query, {"_id": 0}).to_list(1000)
+    for booking in bookings:
+        if isinstance(booking.get('created_at'), str):
+            booking['created_at'] = datetime.fromisoformat(booking['created_at'])
+    return bookings
+
+@api_router.post("/bookings", response_model=Booking)
+async def create_booking(booking_data: BookingCreate, current_user: dict = Depends(get_current_user)):
+    customer = await db.customers.find_one({"customer_id": booking_data.customer_id}, {"_id": 0})
+    if not customer:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    
+    agent = await db.users.find_one({"user_id": current_user['user_id']}, {"_id": 0})
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    
+    commission_amount = booking_data.total_amount * (booking_data.commission_rate / 100)
+    
+    booking = Booking(
+        **booking_data.model_dump(),
+        customer_name=customer['name'],
+        customer_email=customer['email'],
+        agent_id=current_user['user_id'],
+        agent_name=agent['name'],
+        commission_amount=commission_amount
+    )
+    
+    doc = booking.model_dump()
+    doc['created_at'] = doc['created_at'].isoformat()
+    
+    await db.bookings.insert_one(doc)
+    
+    commission = Commission(
+        booking_id=booking.booking_id,
+        agent_id=current_user['user_id'],
+        agent_name=agent['name'],
+        amount=commission_amount
+    )
+    comm_doc = commission.model_dump()
+    comm_doc['created_at'] = comm_doc['created_at'].isoformat()
+    await db.commissions.insert_one(comm_doc)
+    
+    transaction = Transaction(
+        transaction_type="revenue",
+        category=booking.booking_type,
+        amount=booking_data.total_amount,
+        description=f"Booking revenue: {booking.booking_type} to {booking.destination}",
+        reference_id=booking.booking_id,
+        created_by=current_user['user_id']
+    )
+    trans_doc = transaction.model_dump()
+    trans_doc['created_at'] = trans_doc['created_at'].isoformat()
+    await db.transactions.insert_one(trans_doc)
+    
+    await log_activity(current_user['user_id'], agent['name'], "Created booking", "booking", booking.booking_id, f"Created {booking.booking_type} booking for {customer['name']}")
+    
+    asyncio.create_task(send_booking_email(booking, customer['email']))
+    
+    return booking
+
+@api_router.put("/bookings/{booking_id}")
+async def update_booking(booking_id: str, update_data: dict, current_user: dict = Depends(get_current_user)):
+    update_data.pop('booking_id', None)
+    update_data.pop('created_at', None)
+    
+    result = await db.bookings.update_one({"booking_id": booking_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Updated booking", "booking", booking_id)
+    return {"message": "Booking updated successfully"}
+
+@api_router.get("/commissions", response_model=List[Commission])
+async def get_commissions(current_user: dict = Depends(get_current_user)):
+    filter_query = {}
+    if current_user['role'] == 'agent':
+        filter_query['agent_id'] = current_user['user_id']
+    
+    commissions = await db.commissions.find(filter_query, {"_id": 0}).to_list(1000)
+    for comm in commissions:
+        if isinstance(comm.get('created_at'), str):
+            comm['created_at'] = datetime.fromisoformat(comm['created_at'])
+        if comm.get('paid_date') and isinstance(comm['paid_date'], str):
+            comm['paid_date'] = datetime.fromisoformat(comm['paid_date'])
+    return commissions
+
+@api_router.put("/commissions/{commission_id}/pay")
+async def pay_commission(commission_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can pay commissions")
+    
+    commission = await db.commissions.find_one({"commission_id": commission_id}, {"_id": 0})
+    if not commission:
+        raise HTTPException(status_code=404, detail="Commission not found")
+    
+    if commission['status'] == 'paid':
+        raise HTTPException(status_code=400, detail="Commission already paid")
+    
+    paid_date = datetime.now(timezone.utc).isoformat()
+    await db.commissions.update_one(
+        {"commission_id": commission_id},
+        {"$set": {"status": "paid", "paid_date": paid_date}}
+    )
+    
+    transaction = Transaction(
+        transaction_type="commission",
+        category="agent_commission",
+        amount=commission['amount'],
+        description=f"Commission paid to {commission['agent_name']}",
+        reference_id=commission_id,
+        created_by=current_user['user_id']
+    )
+    trans_doc = transaction.model_dump()
+    trans_doc['created_at'] = trans_doc['created_at'].isoformat()
+    await db.transactions.insert_one(trans_doc)
+    
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Paid commission", "commission", commission_id, f"Paid ${commission['amount']} to {commission['agent_name']}")
+    
+    return {"message": "Commission paid successfully"}
+
+@api_router.get("/transactions", response_model=List[Transaction])
+async def get_transactions(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can view all transactions")
+    
+    transactions = await db.transactions.find({}, {"_id": 0}).to_list(1000)
+    for trans in transactions:
+        if isinstance(trans.get('created_at'), str):
+            trans['created_at'] = datetime.fromisoformat(trans['created_at'])
+    return transactions
+
+@api_router.post("/transactions", response_model=Transaction)
+async def create_transaction(trans_data: TransactionCreate, current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can create transactions")
+    
+    transaction = Transaction(**trans_data.model_dump(), created_by=current_user['user_id'])
+    
+    doc = transaction.model_dump()
+    doc['created_at'] = doc['created_at'].isoformat()
+    
+    await db.transactions.insert_one(doc)
+    await log_activity(current_user['user_id'], current_user.get('name', 'Unknown'), "Created transaction", "transaction", transaction.transaction_id)
+    
+    return transaction
+
+@api_router.get("/dashboard/stats")
+async def get_dashboard_stats(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] == 'admin':
+        total_bookings = await db.bookings.count_documents({})
+        total_customers = await db.customers.count_documents({})
+        total_agents = await db.users.count_documents({"role": "agent"})
+        
+        bookings = await db.bookings.find({}, {"_id": 0}).to_list(10000)
+        total_revenue = sum(b['total_amount'] for b in bookings)
+        
+        pending_commissions = await db.commissions.find({"status": "pending"}, {"_id": 0}).to_list(10000)
+        total_pending_commission = sum(c['amount'] for c in pending_commissions)
+        
+        transactions = await db.transactions.find({}, {"_id": 0}).to_list(10000)
+        total_expenses = sum(t['amount'] for t in transactions if t['transaction_type'] == 'expense')
+        
+        return {
+            "total_bookings": total_bookings,
+            "total_customers": total_customers,
+            "total_agents": total_agents,
+            "total_revenue": total_revenue,
+            "total_expenses": total_expenses,
+            "pending_commissions": total_pending_commission,
+            "net_profit": total_revenue - total_expenses - total_pending_commission
+        }
+    else:
+        agent_bookings = await db.bookings.find({"agent_id": current_user['user_id']}, {"_id": 0}).to_list(10000)
+        total_bookings = len(agent_bookings)
+        total_revenue = sum(b['total_amount'] for b in agent_bookings)
+        
+        agent_commissions = await db.commissions.find({"agent_id": current_user['user_id']}, {"_id": 0}).to_list(10000)
+        total_commission = sum(c['amount'] for c in agent_commissions)
+        pending_commission = sum(c['amount'] for c in agent_commissions if c['status'] == 'pending')
+        paid_commission = sum(c['amount'] for c in agent_commissions if c['status'] == 'paid')
+        
+        return {
+            "total_bookings": total_bookings,
+            "total_revenue": total_revenue,
+            "total_commission": total_commission,
+            "pending_commission": pending_commission,
+            "paid_commission": paid_commission
+        }
+
+@api_router.get("/activity-logs", response_model=List[ActivityLog])
+async def get_activity_logs(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can view activity logs")
+    
+    logs = await db.activity_logs.find({}, {"_id": 0}).sort("timestamp", -1).to_list(100)
+    for log in logs:
+        if isinstance(log.get('timestamp'), str):
+            log['timestamp'] = datetime.fromisoformat(log['timestamp'])
+    return logs
+
+@api_router.get("/reports/monthly")
+async def get_monthly_report(current_user: dict = Depends(get_current_user)):
+    if current_user['role'] != 'admin':
+        raise HTTPException(status_code=403, detail="Only admins can view reports")
+    
+    from datetime import datetime
+    from collections import defaultdict
+    
+    bookings = await db.bookings.find({}, {"_id": 0}).to_list(10000)
+    
+    monthly_data = defaultdict(lambda: {"bookings": 0, "revenue": 0})
+    
+    for booking in bookings:
+        created_at = booking.get('created_at')
+        if isinstance(created_at, str):
+            created_at = datetime.fromisoformat(created_at)
+        
+        month_key = created_at.strftime("%Y-%m")
+        monthly_data[month_key]["bookings"] += 1
+        monthly_data[month_key]["revenue"] += booking['total_amount']
+    
+    result = [{"month": k, **v} for k, v in sorted(monthly_data.items())]
+    
+    return result
+
 app.include_router(api_router)
 
 app.add_middleware(
@@ -76,13 +636,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
